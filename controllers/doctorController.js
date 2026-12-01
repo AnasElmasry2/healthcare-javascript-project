@@ -1,48 +1,39 @@
 
 const { db } = require('../db.js');
 
-const validId = (id) =>
-  Number.isSafeInteger(Number(id)) && Number(id) > 0;
+const validId = (id) => {
+  return Number.isSafeInteger(Number(id)) && Number(id) > 0;
+};
 
 const retrieveAllDoctors = async (req, res) => {
-  const { specialtyId, clinicId } = req.query;
+  const specialtyId = req.query.specialtyId;
+  const clinicId = req.query.clinicId;
 
   if ((specialtyId !== undefined && !validId(specialtyId)) ||
       (clinicId !== undefined && !validId(clinicId))) {
     return res.status(400).json({ message: 'Invalid search filter' });
   }
 
-  let sql = `
-    SELECT DISTINCT d.id, d.name, d.specialty_id,
-           s.name AS specialty_name, d.bio, d.is_active
-    FROM doctors d
-    JOIN specialties s ON d.specialty_id = s.id
-    WHERE d.is_active = TRUE
-  `;
-  const values = [];
-
-  if (specialtyId !== undefined) {
-    sql += ' AND d.specialty_id = ?';
-    values.push(specialtyId);
-  }
-
-  if (clinicId !== undefined) {
-    sql += `
-      AND EXISTS (
-        SELECT 1 FROM doctor_clinics dc
-        JOIN clinics c ON dc.clinic_id = c.id
-        WHERE dc.doctor_id = d.id
-        AND dc.clinic_id = ?
-        AND c.is_active = TRUE
-      )
-    `;
-    values.push(clinicId);
-  }
-
-  sql += ' ORDER BY d.name';
-
   try {
-    const [doctors] = await db.query(sql, values);
+    const [doctors] = await db.query(
+      `SELECT d.id, d.name, d.specialty_id,
+       s.name AS specialty_name, d.bio, d.is_active
+       FROM doctors d
+       JOIN specialties s ON d.specialty_id = s.id
+       LEFT JOIN doctor_clinics dc ON d.id = dc.doctor_id
+       LEFT JOIN clinics c ON dc.clinic_id = c.id
+       WHERE d.is_active = TRUE
+       AND (? IS NULL OR d.specialty_id = ?)
+       AND (? IS NULL OR (c.id = ? AND c.is_active = TRUE))
+       ORDER BY d.name`,
+      [
+        specialtyId || null,
+        specialtyId || null,
+        clinicId || null,
+        clinicId || null
+      ]
+    );
+
     return res.status(200).json({
       results: doctors.length,
       data: doctors
@@ -60,7 +51,7 @@ const retrieveDoctorById = async (req, res) => {
   try {
     const [doctors] = await db.query(
       `SELECT d.id, d.name, d.specialty_id,
-              s.name AS specialty_name, d.bio
+       s.name AS specialty_name, d.bio
        FROM doctors d
        JOIN specialties s ON d.specialty_id = s.id
        WHERE d.id = ? AND d.is_active = TRUE`,
@@ -80,7 +71,10 @@ const retrieveDoctorById = async (req, res) => {
     );
 
     return res.status(200).json({
-      data: { ...doctors[0], clinics }
+      data: {
+        ...doctors[0],
+        clinics
+      }
     });
   } catch (error) {
     return res.status(500).json({ message: 'Database error' });
@@ -94,7 +88,7 @@ const createDoctor = async (req, res) => {
       name.trim().length > 120 || !validId(specialty_id) ||
       (bio != null && typeof bio !== 'string')) {
     return res.status(400).json({
-      message: 'Valid doctor name and specialty ID required'
+      message: 'Invalid doctor information'
     });
   }
 
@@ -123,13 +117,10 @@ const createDoctor = async (req, res) => {
 };
 
 const updateDoctor = async (req, res) => {
-  if (!validId(req.params.id)) {
-    return res.status(400).json({ message: 'Invalid doctor ID' });
-  }
-
   const { name, specialty_id, bio } = req.body || {};
 
-  if (typeof name !== 'string' || !name.trim() ||
+  if (!validId(req.params.id) ||
+      typeof name !== 'string' || !name.trim() ||
       name.trim().length > 120 || !validId(specialty_id) ||
       (bio != null && typeof bio !== 'string')) {
     return res.status(400).json({
@@ -148,7 +139,8 @@ const updateDoctor = async (req, res) => {
     }
 
     const [result] = await db.query(
-      `UPDATE doctors SET name = ?, specialty_id = ?, bio = ?
+      `UPDATE doctors
+       SET name = ?, specialty_id = ?, bio = ?
        WHERE id = ? AND is_active = TRUE`,
       [name.trim(), specialty_id, bio || null, req.params.id]
     );
@@ -190,12 +182,10 @@ const deactivateDoctor = async (req, res) => {
 
 const assignDoctorToClinic = async (req, res) => {
   const doctorId = req.params.id;
-  const { clinic_id } = req.body || {};
+  const clinicId = req.body?.clinic_id;
 
-  if (!validId(doctorId) || !validId(clinic_id)) {
-    return res.status(400).json({
-      message: 'Valid doctor and clinic IDs required'
-    });
+  if (!validId(doctorId) || !validId(clinicId)) {
+    return res.status(400).json({ message: 'Invalid ID' });
   }
 
   try {
@@ -203,20 +193,32 @@ const assignDoctorToClinic = async (req, res) => {
       'SELECT id FROM doctors WHERE id = ? AND is_active = TRUE',
       [doctorId]
     );
+
     const [clinics] = await db.query(
       'SELECT id FROM clinics WHERE id = ? AND is_active = TRUE',
-      [clinic_id]
+      [clinicId]
     );
 
-    if (!doctors.length || !clinics.length) {
+    if (doctors.length === 0 || clinics.length === 0) {
       return res.status(404).json({
         message: 'Active doctor or clinic not found'
       });
     }
 
+    const [existing] = await db.query(
+      'SELECT id FROM doctor_clinics WHERE doctor_id = ?',
+      [doctorId]
+    );
+
+    if (existing.length > 0) {
+      return res.status(409).json({
+        message: 'Doctor is already assigned to a clinic'
+      });
+    }
+
     const [result] = await db.query(
       'INSERT INTO doctor_clinics (doctor_id, clinic_id) VALUES (?, ?)',
-      [doctorId, clinic_id]
+      [doctorId, clinicId]
     );
 
     return res.status(201).json({
@@ -226,24 +228,26 @@ const assignDoctorToClinic = async (req, res) => {
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({
-        message: 'Doctor already assigned to this clinic'
+        message: 'Doctor is already assigned to a clinic'
       });
     }
+
     return res.status(500).json({ message: 'Database error' });
   }
 };
 
 const removeDoctorFromClinic = async (req, res) => {
-  const { id, clinicId } = req.params;
+  const doctorId = req.params.id;
+  const clinicId = req.params.clinicId;
 
-  if (!validId(id) || !validId(clinicId)) {
+  if (!validId(doctorId) || !validId(clinicId)) {
     return res.status(400).json({ message: 'Invalid ID' });
   }
 
   try {
     const [result] = await db.query(
       'DELETE FROM doctor_clinics WHERE doctor_id = ? AND clinic_id = ?',
-      [id, clinicId]
+      [doctorId, clinicId]
     );
 
     if (result.affectedRows === 0) {
@@ -259,6 +263,7 @@ const removeDoctorFromClinic = async (req, res) => {
         message: 'Cannot remove assignment with related schedules or appointments'
       });
     }
+
     return res.status(500).json({ message: 'Database error' });
   }
 };
@@ -271,4 +276,4 @@ module.exports = {
   deactivateDoctor,
   assignDoctorToClinic,
   removeDoctorFromClinic
-};
+}; 

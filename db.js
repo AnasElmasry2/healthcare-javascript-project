@@ -63,7 +63,7 @@ const createDoctorClinicsTable = `
     clinic_id INT NOT NULL,
     FOREIGN KEY (doctor_id) REFERENCES doctors(id),
     FOREIGN KEY (clinic_id) REFERENCES clinics(id),
-    UNIQUE (doctor_id, clinic_id)
+    UNIQUE (doctor_id)
   )
 `;
 
