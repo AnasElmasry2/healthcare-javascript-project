@@ -11,6 +11,8 @@ const {
   removeDoctorFromClinic
 } = require('../controllers/doctorController.js');
 
+const { retrieveDoctorRatings } = require('../controllers/ratingController.js');
+
 const {
   verifyToken,
   verifyAdmin
@@ -20,6 +22,7 @@ const doctorRouter = express.Router();
 
 doctorRouter.get('/', retrieveAllDoctors);
 doctorRouter.get('/:id', retrieveDoctorById);
+doctorRouter.get('/:id/ratings', retrieveDoctorRatings);
 
 doctorRouter.post('/', verifyToken, verifyAdmin, createDoctor);
 doctorRouter.put('/:id', verifyToken, verifyAdmin, updateDoctor);

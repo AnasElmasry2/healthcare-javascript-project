@@ -8,6 +8,7 @@ const specialtyRouter = require('./routes/specialtyRoutes.js');
 const doctorRouter = require('./routes/doctorRoutes.js');
 const scheduleRouter = require('./routes/scheduleRoutes.js');
 const appointmentRouter = require('./routes/appointmentRoutes.js'); 
+const ratingRouter = require('./routes/ratingRoutes.js');
 const app = express();
 
 app.use(express.json());
@@ -24,6 +25,7 @@ app.use('/api/specialties', specialtyRouter);
 app.use('/api/doctors', doctorRouter);
 app.use('/api/schedules', scheduleRouter);
 app.use('/api/appointments', appointmentRouter);
+app.use('/api/ratings', ratingRouter);
                                                  
 module.exports = {
   app
