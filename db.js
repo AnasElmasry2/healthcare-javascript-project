@@ -122,19 +122,6 @@ const createRatingsTable = `
   )
 `;
 
-const createRemindersTable = `
-  CREATE TABLE IF NOT EXISTS reminders (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    appointment_id INT NOT NULL,
-    patient_id INT NOT NULL,
-    message VARCHAR(255) NOT NULL,
-    remind_at DATETIME NOT NULL,
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    FOREIGN KEY (appointment_id) REFERENCES appointments(id),
-    FOREIGN KEY (patient_id) REFERENCES users(id),
-    INDEX idx_patient_reminders (patient_id, remind_at)
-  )
-`;
 
 const createDoctorDayLocksTable = `
   CREATE TABLE IF NOT EXISTS doctor_day_locks (
@@ -157,14 +144,6 @@ const createAuthenticationLogsTable = `
   )
 `;
 
-const createReminderSettingsTable = `
-  CREATE TABLE IF NOT EXISTS reminder_settings (
-    id INT PRIMARY KEY,
-    lead_hours INT NOT NULL DEFAULT 24,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK (lead_hours > 0)
-  )
-`;
 
 
 module.exports = {
@@ -177,8 +156,6 @@ module.exports = {
   createSchedulesTable,
   createAppointmentsTable,
   createRatingsTable,
-  createRemindersTable,
   createDoctorDayLocksTable,
-  createAuthenticationLogsTable,
-  createReminderSettingsTable
-};
+  createAuthenticationLogsTable
+};    
