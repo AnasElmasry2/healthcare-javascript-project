@@ -70,16 +70,28 @@ const retrieveDoctorRatings = async (req, res) => {
     }
 
     const [ratings] = await db.query(
-      `SELECT COUNT(*) AS total_ratings,
-              ROUND(AVG(stars), 1) AS average_rating
-       FROM ratings
-       WHERE doctor_id = ? AND status = 'visible'`,
-      [doctorId]
+      'SELECT stars FROM ratings WHERE doctor_id = ? AND status = ?',
+      [doctorId, 'visible']
     );
 
+    let total = 0;
+    let average = null;
+
+    for (const rating of ratings) {
+      total = total + rating.stars;
+    }
+
+    if (ratings.length > 0) {
+      average = (total / ratings.length).toFixed(1);
+    }
+
     return res.status(200).json({
-      data: ratings[0]
+      data: {
+        total_ratings: ratings.length,
+        average_rating: average
+      }
     });
+
   } catch (error) {
     return res.status(500).json({
       message: 'Database error'
