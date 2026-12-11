@@ -237,11 +237,16 @@ const createAppointment = async (req, res) => {
 const retrieveMyAppointments = async (req, res) => {
   try {
     const [appointments] = await db.query(
-      `SELECT a.*, d.name AS doctor_name, c.name AS clinic_name
+      `SELECT a.*, d.name AS doctor_name,
+       c.name AS clinic_name,
+       r.id AS rating_id,
+       r.stars AS rating_stars
        FROM appointments a
        JOIN doctor_clinics dc ON a.doctor_clinic_id = dc.id
        JOIN doctors d ON dc.doctor_id = d.id
        JOIN clinics c ON dc.clinic_id = c.id
+       LEFT JOIN ratings r ON a.id = r.appointment_id
+       AND a.patient_id = r.patient_id
        WHERE a.patient_id = ?
        ORDER BY a.appointment_date DESC, a.start_time DESC`,
       [req.user.id]
@@ -252,7 +257,9 @@ const retrieveMyAppointments = async (req, res) => {
       data: appointments
     });
   } catch (error) {
-    return res.status(500).json({ message: 'Database error' });
+    return res.status(500).json({
+      message: 'Database error'
+    });
   }
 };
 
