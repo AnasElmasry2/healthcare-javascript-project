@@ -62,13 +62,14 @@ const retrieveDoctorById = async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found' });
     }
 
-    const [clinics] = await db.query(
-      `SELECT c.id, c.name, c.address, c.phone
-       FROM clinics c
-       JOIN doctor_clinics dc ON c.id = dc.clinic_id
-       WHERE dc.doctor_id = ? AND c.is_active = TRUE`,
-      [req.params.id]
-    );
+const [clinics] = await db.query(
+  `SELECT c.id, c.name, c.address, c.phone,
+   dc.id AS doctor_clinic_id
+   FROM clinics c
+   JOIN doctor_clinics dc ON c.id = dc.clinic_id
+   WHERE dc.doctor_id = ? AND c.is_active = TRUE`,
+  [req.params.id]
+); 
 
     return res.status(200).json({
       data: {
