@@ -127,7 +127,12 @@ const createAppointment = async (req, res) => {
 
   try {
     conn = await db.getConnection();
-    await conn.beginTransaction();
+
+await conn.query(
+  'SET TRANSACTION ISOLATION LEVEL READ COMMITTED'
+);
+
+await conn.beginTransaction();
 
     const [doctors] = await conn.query(
       `SELECT dc.doctor_id
