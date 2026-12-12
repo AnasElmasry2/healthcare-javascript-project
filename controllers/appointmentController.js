@@ -315,28 +315,50 @@ const updateAppointmentStatus = async (req, res) => {
   const status = req.body.status;
 
   if (status !== 'completed' && status !== 'cancelled') {
-    return res.status(400).json({ message: 'Invalid status' });
+    return res.status(400).json({
+      message: 'Invalid status'
+    });
   }
 
   try {
     const [result] = await db.query(
       `UPDATE appointments
        SET status = ?
-       WHERE id = ? AND status = 'booked'`,
-      [status, req.params.id]
+       WHERE id = ?
+       AND status = 'booked'
+       AND (
+         ? = 'cancelled'
+         OR TIMESTAMP(appointment_date, end_time) <= NOW()
+       )`,
+      [status, req.params.id, status]
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({
-        message: 'Booked appointment not found'
+      const [appointments] = await db.query(
+        `SELECT id FROM appointments
+         WHERE id = ? AND status = 'booked'`,
+        [req.params.id]
+      );
+
+      if (appointments.length === 0) {
+        return res.status(404).json({
+          message: 'Booked appointment not found'
+        });
+      }
+
+      return res.status(409).json({
+        message: 'Cannot complete an appointment before it ends'
       });
     }
 
     return res.status(200).json({
       message: 'Appointment status updated successfully'
     });
+
   } catch (error) {
-    return res.status(500).json({ message: 'Database error' });
+    return res.status(500).json({
+      message: 'Database error'
+    });
   }
 };
 
